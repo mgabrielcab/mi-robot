@@ -29,6 +29,8 @@ jobs:
                   'display->SetStatus(Lang::Strings::LISTENING);\n            emocion = "neutral";\n')
           cambiar('Schedule([display, emotion_str = std::string(emotion->valuestring)]() {\n                    display->SetEmotion(emotion_str.c_str());',
                   'Schedule([this, display, emotion_str = std::string(emotion->valuestring)]() {\n                    emocion = emotion_str;\n                    bool habla = GetDeviceState() == kDeviceStateSpeaking;\n                    display->SetEmotion(habla && emocion == "neutral" ? "silly" : emocion.c_str());')
+          # No pisar este firmware con una actualizacion oficial
+          cambiar('if (ota_->HasNewVersion()) {', 'if (false) {')
           open(p, 'w', encoding='utf-8').write(s)
           # Pantalla redonda: sin subtitulos e iconos hacia el centro
           p = 'main/display/lcd_display.cc'
@@ -51,5 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-boca
-          path: build/merged-binary.bin
+          path: |
+            build/merged-binary.bin
+            build/xiaozhi.bin
           if-no-files-found: error
