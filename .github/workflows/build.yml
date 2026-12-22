@@ -1,0 +1,55 @@
+name: Firmware boca
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: 78/xiaozhi-esp32
+          ref: v2.6.0
+      - name: Agregar boca al hablar
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          p = 'main/application.cc'
+          s = open(p, encoding='utf-8').read()
+          def cambiar(viejo, nuevo):
+              global s
+              assert s.count(viejo) == 1, viejo
+              s = s.replace(viejo, nuevo)
+          # Recordar la emocion y mantenerla mientras habla (neutral hablando = silly)
+          cambiar('#define TAG "Application"\n', '#define TAG "Application"\nstatic std::string emocion = "neutral";\n')
+          cambiar('display->SetStatus(Lang::Strings::SPEAKING);\n\n',
+                  'display->SetStatus(Lang::Strings::SPEAKING);\n            display->SetEmotion(emocion == "neutral" ? "silly" : emocion.c_str());\n\n')
+          cambiar('display->SetStatus(Lang::Strings::LISTENING);\n',
+                  'display->SetStatus(Lang::Strings::LISTENING);\n            emocion = "neutral";\n')
+          cambiar('Schedule([display, emotion_str = std::string(emotion->valuestring)]() {\n                    display->SetEmotion(emotion_str.c_str());',
+                  'Schedule([this, display, emotion_str = std::string(emotion->valuestring)]() {\n                    emocion = emotion_str;\n                    bool habla = GetDeviceState() == kDeviceStateSpeaking;\n                    display->SetEmotion(habla && emocion == "neutral" ? "silly" : emocion.c_str());')
+          open(p, 'w', encoding='utf-8').write(s)
+          # Pantalla redonda: sin subtitulos e iconos hacia el centro
+          p = 'main/display/lcd_display.cc'
+          s = open(p, encoding='utf-8').read()
+          cambiar('    lv_anim_delete(chat_message_label_, nullptr);\n    lv_label_set_text(chat_message_label_, content);\n',
+                  '    if (strcmp(role, "system") != 0) content = "";\n    lv_anim_delete(chat_message_label_, nullptr);\n    lv_label_set_text(chat_message_label_, content);\n')
+          a = 'lv_obj_align(status_bar_, LV_ALIGN_TOP_MID, 0, 0);        // Overlap with top_bar_\n'
+          assert a in s
+          s = s.replace(a, a + '    lv_obj_set_style_pad_top(top_bar_, 30, 0);\n'
+                        '    lv_obj_set_style_pad_left(top_bar_, 90, 0);\n'
+                        '    lv_obj_set_style_pad_right(top_bar_, 90, 0);\n'
+                        '    lv_obj_set_style_pad_top(status_bar_, 30, 0);\n')
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+      - name: Compilar
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py waveshare/esp32-s3-touch-lcd-1.85c --name esp32-s3-touch-lcd-1.85c --language es-ES
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-boca
+          path: build/merged-binary.bin
+          if-no-files-found: error
